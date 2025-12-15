@@ -1,24 +1,15 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.24-alpine AS build
+FROM python:3.12-slim
 
-# Set destination for COPY
+# Set working directory
 WORKDIR /app
 
-# Download any Go modules
-COPY container_src/go.mod ./
-RUN go mod download
+# Copy the Python application
+COPY app.py .
 
-# Copy container source code
-COPY container_src/*.go ./
-
-# Build
-RUN CGO_ENABLED=0 GOOS=linux go build -o /server
-
-FROM scratch
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=build /server /server
+# Expose port 8080
 EXPOSE 8080
 
-# Run
-CMD ["/server"]
+# Run the application
+CMD ["python3", "app.py"]

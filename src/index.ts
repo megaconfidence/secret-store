@@ -34,11 +34,68 @@ const app = new Hono<{
 app.get("/", (c) => {
 	return c.text(
 		"Available endpoints:\n" +
+			"GET /launch-with-secrets - Launch two containers with Cloudflare secrets\n" +
 			"GET /container/<ID> - Start a container for each ID with a 2m timeout\n" +
 			"GET /lb - Load balance requests over multiple containers\n" +
 			"GET /error - Start a container that errors (demonstrates error handling)\n" +
 			"GET /singleton - Get a single specific container instance",
 	);
+});
+
+// Launch two hello world Python containers with secrets from Cloudflare Secret Store
+app.get("/launch-with-secrets", async (c) => {
+	try {
+		// Get instances for two containers
+		const instanceOne = c.env.MY_CONTAINER.getByName("container-one");
+		const instanceTwo = c.env.MY_CONTAINER.getByName("container-two");
+
+		// Get the secret from the Secret Store
+		const secretStoreSecret = await c.env.SECRET_STORE.get();
+
+		// Start first container with its own set of environment variables
+		await instanceOne.startAndWaitForPorts({
+			startOptions: {
+				envVars: {
+					ENV_VAR: String(c.env.ENV_VAR) + "-instance-one",
+					SECRET_STORE_SECRET: secretStoreSecret || "SECRET_NOT_FOUND",
+					INSTANCE_NAME: "container-one",
+				},
+			},
+		});
+
+		// Start second container with its own set of environment variables
+		await instanceTwo.startAndWaitForPorts({
+			startOptions: {
+				envVars: {
+					ENV_VAR: String(c.env.ENV_VAR) + "-instance-two",
+					SECRET_STORE_SECRET: secretStoreSecret || "SECRET_NOT_FOUND",
+					INSTANCE_NAME: "container-two",
+				},
+			},
+		});
+
+		// Fetch responses from both containers
+		const responseOne = await instanceOne.fetch(new Request("http://localhost:8080/"));
+		const responseTwo = await instanceTwo.fetch(new Request("http://localhost:8080/"));
+
+		const dataOne = await responseOne.json();
+		const dataTwo = await responseTwo.json();
+
+		return c.json({
+			message: "Both containers launched successfully with secrets!",
+			containerOne: dataOne,
+			containerTwo: dataTwo,
+		});
+	} catch (error) {
+		console.error("Error launching containers:", error);
+		return c.json(
+			{
+				error: "Failed to launch containers",
+				details: error instanceof Error ? error.message : String(error),
+			},
+			500,
+		);
+	}
 });
 
 // Route requests to a specific container using the container ID
